@@ -41,6 +41,19 @@ function local(){try{localStorage.setItem('rl',JSON.stringify(data))}catch(e){th
 async function put(id,v){if(col){await col.doc(id).set(v);data[id]=v}else{data[id]=v;local()}render()}
 async function del(id){if(col){await col.doc(id).delete();delete data[id]}else{delete data[id];local()}render()}
 const toBy=e=>(e.side==='dr'?'To ':'By ')+e.note.replace(/^(to|by)\s+/i,'');
+function dues(tid){const rows=ledger(tid),end=rows.at(-1)?.run||0;let paid=rows.filter(e=>e.side==='cr').reduce((a,e)=>a+e.amt,0),first;
+ for(const e of rows)if(e.side==='dr'){if(paid+.001>=e.amt)paid-=e.amt;else{first=e;break}}
+ const last=rows.filter(e=>e.side==='cr').at(-1);
+ return{main:end>0?'Tenant owes '+money(end):end<0?'Tenant has paid '+money(-end)+' in advance':'Nothing due',more:(end>0&&first?'Unpaid from: '+first.note+' · ':'')+(last?'Last payment: '+money(last.amt)+' on '+last.date:'No payment recorded')}}
+function rentForm(){const t=data[cur],tid=cur;
+ open('Set rent for several months',[['from','From (any date in the first month)','date',today().slice(0,4)+'-01-01'],['to','To (any date in the last month)','date',today()],['amt','Rent per month (₹). Months already charged change to this.','number',t.rent]],async o=>{
+  if(!isDate(o.from)||!isDate(o.to)||o.from>o.to||o.to.slice(0,7)>today().slice(0,7))return'Choose a range from 2000 up to this month.';
+  if(!isAmt(o.amt)||!(+o.amt>0))return'Rent must be a number above 0.';
+  let[y,m]=o.from.split('-').map(Number);
+  for(;;){const key=y+'-'+String(m).padStart(2,'0');if(key>o.to.slice(0,7))break;
+   const note='Rent for '+new Date(y,m-1,1).toLocaleString('en-IN',{month:'long',year:'numeric'}),old=all('e').find(e=>e.tid===tid&&e.side==='dr'&&e.note===note);
+   if(old){const{id,...v}=old;await put(id,{...v,amt:+o.amt})}else await put(uid('e'),{k:'e',tid,side:'dr',note,date:key+'-01',ref:'',amt:+o.amt,at:Date.now()});
+   if(++m>12){m=1;y++}}})}
 function render(){
  const q=$('q').value.toLowerCase(),ts=tenants();
  if(!data[cur])cur=ts[0]?.id||null;
@@ -50,7 +63,8 @@ function render(){
  const rows=ledger(cur),sum=s=>rows.filter(e=>e.side===s).reduce((a,e)=>a+e.amt,0);
  $('view').innerHTML=`<div class="row"><h2 class="sp">Shop ${esc(t.shop)} · ${esc(t.name)}</h2><span class="no row"><button class="go" data-a="pdf">Save PDF</button><button data-a="edit">Edit tenant</button><button data-a="remove">Delete tenant</button></span></div>
  <div class="m">Mobile ${esc(t.mobile)} · Move-in ${esc(t.move)} · Rent ${money(t.rent)} · Security deposit ${money(held(cur))}</div>
- <div class="row no" style="margin-top:12px"><button class="go" data-a="rent">Charge rent (debit)</button><button class="go" data-a="pay">Receive payment (credit)</button><button data-a="other">Other entry</button></div>
+ <div style="margin-top:12px;border:2px solid var(--brand);border-radius:6px;padding:10px"><b style="font-size:22px" class="${(rows.at(-1)?.run||0)>0?'dr':'cr'}">${dues(cur).main}</b><div class="m">${esc(dues(cur).more)}</div></div>
+ <div class="row no" style="margin-top:12px"><button class="go" data-a="rent">Charge rent (debit)</button><button class="go" data-a="pay">Receive payment (credit)</button><button data-a="other">Other entry</button><button data-a="months">Set rent for several months</button></div>
  <div class="scroll"><table><thead><tr><th>Date</th><th>Particulars</th><th>Mode / ref</th><th class="n">Debit (Dr)</th><th class="n">Credit (Cr)</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(toBy(e))}</td><td>${esc(e.ref)}</td><td class="n dr">${e.side==='dr'?money(e.amt):''}</td><td class="n cr">${e.side==='cr'?money(e.amt):''}</td><td class="n">${bal(e.run)}</td><td class="no"><button data-e="${esc(e.id)}">Edit</button> <button data-x="${esc(e.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No entries yet. Charge the first month’s rent.</td></tr>'}</tbody><tfoot>${(()=>{const dr=sum('dr'),cr=sum('cr'),end=rows.at(-1)?.run||0;return(end?`<tr><td></td><td colspan="2">${end>0?'By':'To'} Balance c/d</td><td class="n">${end<0?money(-end):''}</td><td class="n">${end>0?money(end):''}</td><td></td><td class="no"></td></tr>`:'')+`<tr><td colspan="3">Total</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${bal(end)}</td><td class="no"></td></tr>`})()}</tfoot></table></div>
  <div class="row" style="margin-top:20px"><h3 class="sp">Security deposit: ${money(held(cur))}</h3><span class="no row"><button data-a="dadd">Add to deposit</button><button data-a="dded">Deduct from deposit</button></span></div>
  <div class="scroll"><table><thead><tr><th>Date</th><th>Reason</th><th class="n">Added</th><th class="n">Deducted</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody><tr><td>${esc(t.move)}</td><td>Opening deposit</td><td class="n">${money(t.dep)}</td><td></td><td class="n">${money(t.dep)}</td><td class="no">Change in Edit tenant</td></tr>${depRows(cur).map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.note)}</td><td class="n cr">${e.side==='add'?money(e.amt):''}</td><td class="n dr">${e.side==='ded'?money(e.amt):''}</td><td class="n">${money(e.run)}</td><td class="no"><button data-g="${esc(e.id)}">Edit</button> <button data-y="${esc(e.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>
@@ -124,6 +138,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
  if(d.a==='remove'){const id=cur;confirmDel(`Delete ${t.name} and all their entries? This cannot be undone.`,async()=>{for(const e of [...all('e'),...all('d'),...all('x')].filter(x=>x.tid===id))await del(e.id);await del(id)})}
  if(d.a==='rent')entryForm(null,{side:'dr',amt:t.rent,note:'Rent for '+new Date().toLocaleString('en-IN',{month:'long',year:'numeric'})});
  if(d.a==='pay')entryForm(null,{side:'cr',note:'Cash received'});
+ if(d.a==='months')rentForm();
  if(d.a==='other')entryForm(null,{side:'dr'});
  if(d.e)entryForm(d.e);
  if(d.a==='dadd')depForm(null,'add');
@@ -163,7 +178,7 @@ function statement(t,own){
  for(const e of rows)row([e.date,toBy(e),e.ref,e.side==='dr'?money(e.amt):'',e.side==='cr'?money(e.amt):'',bal(e.run)]);
  if(end)row(['',(end>0?'By':'To')+' Balance c/d','',end<0?money(-end):'',end>0?money(end):'','']);
  const side=money(Math.max(sum('dr'),sum('cr')));row(['','Total','',side,side,''],true);
- y+=34;text(end>0?'Closing balance: '+bal(end)+' (receivable from tenant)':end<0?'Closing balance: '+bal(end)+' (advance from tenant)':'Account settled',215,y,22,true);
+ y+=40;text(dues(t.id).main,215,y,30,true);y+=32;text(dues(t.id).more,215,y,20);y+=34;text(end>0?'Closing balance: '+bal(end)+' (receivable from tenant)':end<0?'Closing balance: '+bal(end)+' (advance from tenant)':'Account settled',215,y,22,true);
  y+=30;head=['Date','Security deposit','','Added','Deducted','Balance'];row(head,true);
  row([t.move,'Opening deposit','',money(t.dep),'',money(t.dep)]);
  for(const e of depRows(t.id))row([e.date,e.note,'',e.side==='add'?money(e.amt):'',e.side==='ded'?money(e.amt):'',money(e.run)]);
