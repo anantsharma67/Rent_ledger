@@ -29,6 +29,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
 const bal=n=>money(Math.abs(n))+(n>0?' Dr':n<0?' Cr':'');
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const fmt=d=>d?String(d).split('-').reverse().join('/'):'';
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let data={},cur=null,col=null,dl=null,ready=false,action=null;
 const all=k=>Object.entries(data).filter(([,v])=>v.k===k).map(([id,v])=>({id,...v}));
@@ -44,7 +45,7 @@ const toBy=e=>(e.side==='dr'?'To ':'By ')+e.note.replace(/^(to|by)\s+/i,'');
 function dues(tid){const rows=ledger(tid),end=rows.at(-1)?.run||0;let paid=rows.filter(e=>e.side==='cr').reduce((a,e)=>a+e.amt,0),first;
  for(const e of rows)if(e.side==='dr'){if(paid+.001>=e.amt)paid-=e.amt;else{first=e;break}}
  const last=rows.filter(e=>e.side==='cr').at(-1);
- return{main:end>0?'Tenant owes '+money(end):end<0?'Tenant has paid '+money(-end)+' in advance':'Nothing due',more:(end>0&&first?'Unpaid from: '+first.note+' · ':'')+(last?'Last payment: '+money(last.amt)+' on '+last.date:'No payment recorded')}}
+ return{main:end>0?'Tenant owes '+money(end):end<0?'Tenant has paid '+money(-end)+' in advance':'Nothing due',more:(end>0&&first?'Unpaid from: '+first.note+' · ':'')+(last?'Last payment: '+money(last.amt)+' on '+fmt(last.date):'No payment recorded')}}
 function rentForm(){const t=data[cur],tid=cur;
  open('Set rent for several months',[['from','From (any date in the first month)','date',today().slice(0,4)+'-01-01'],['to','To (any date in the last month)','date',today()],['amt','Rent per month (₹). Months already charged change to this.','number',t.rent]],async o=>{
   if(!isDate(o.from)||!isDate(o.to)||o.from>o.to||o.to.slice(0,7)>today().slice(0,7))return'Choose a range from 2000 up to this month.';
@@ -62,12 +63,12 @@ function render(){
  if(!t){$('view').innerHTML=ready?'<p>No tenants yet. Press <b>Add tenant</b> to start.</p>':'<p>Loading…</p>';return}
  const rows=ledger(cur),sum=s=>rows.filter(e=>e.side===s).reduce((a,e)=>a+e.amt,0);
  $('view').innerHTML=`<div class="row"><h2 class="sp">Shop ${esc(t.shop)} · ${esc(t.name)}</h2><span class="no row"><button class="go" data-a="pdf">Save PDF</button><button data-a="edit">Edit tenant</button><button data-a="remove">Delete tenant</button></span></div>
- <div class="m">Mobile ${esc(t.mobile)} · Move-in ${esc(t.move)} · Rent ${money(t.rent)} · Security deposit ${money(held(cur))}</div>
+ <div class="m">Mobile ${esc(t.mobile)} · Move-in ${esc(fmt(t.move))} · Rent ${money(t.rent)} · Security deposit ${money(held(cur))}</div>
  <div style="margin-top:12px;border:2px solid var(--brand);border-radius:6px;padding:10px"><b style="font-size:22px" class="${(rows.at(-1)?.run||0)>0?'dr':'cr'}">${dues(cur).main}</b><div class="m">${esc(dues(cur).more)}</div></div>
  <div class="row no" style="margin-top:12px"><button class="go" data-a="rent">Charge rent (debit)</button><button class="go" data-a="pay">Receive payment (credit)</button><button data-a="other">Other entry</button><button data-a="months">Set rent for several months</button></div>
- <div class="scroll"><table><thead><tr><th>Date</th><th>Particulars</th><th>Mode / ref</th><th class="n">Debit (Dr)</th><th class="n">Credit (Cr)</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(toBy(e))}</td><td>${esc(e.ref)}</td><td class="n dr">${e.side==='dr'?money(e.amt):''}</td><td class="n cr">${e.side==='cr'?money(e.amt):''}</td><td class="n">${bal(e.run)}</td><td class="no"><button data-e="${esc(e.id)}">Edit</button> <button data-x="${esc(e.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No entries yet. Charge the first month’s rent.</td></tr>'}</tbody><tfoot>${(()=>{const dr=sum('dr'),cr=sum('cr'),end=rows.at(-1)?.run||0;return(end?`<tr><td></td><td colspan="2">${end>0?'By':'To'} Balance c/d</td><td class="n">${end<0?money(-end):''}</td><td class="n">${end>0?money(end):''}</td><td></td><td class="no"></td></tr>`:'')+`<tr><td colspan="3">Total</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${bal(end)}</td><td class="no"></td></tr>`})()}</tfoot></table></div>
+ <div class="scroll"><table><thead><tr><th>Date</th><th>Particulars</th><th>Mode / ref</th><th class="n">Debit (Dr)</th><th class="n">Credit (Cr)</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${esc(fmt(e.date))}</td><td>${esc(toBy(e))}</td><td>${esc(e.ref)}</td><td class="n dr">${e.side==='dr'?money(e.amt):''}</td><td class="n cr">${e.side==='cr'?money(e.amt):''}</td><td class="n">${bal(e.run)}</td><td class="no"><button data-e="${esc(e.id)}">Edit</button> <button data-x="${esc(e.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No entries yet. Charge the first month’s rent.</td></tr>'}</tbody><tfoot>${(()=>{const dr=sum('dr'),cr=sum('cr'),end=rows.at(-1)?.run||0;return(end?`<tr><td></td><td colspan="2">${end>0?'By':'To'} Balance c/d</td><td class="n">${end<0?money(-end):''}</td><td class="n">${end>0?money(end):''}</td><td></td><td class="no"></td></tr>`:'')+`<tr><td colspan="3">Total</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${money(Math.max(dr,cr))}</td><td class="n">${bal(end)}</td><td class="no"></td></tr>`})()}</tfoot></table></div>
  <div class="row" style="margin-top:20px"><h3 class="sp">Security deposit: ${money(held(cur))}</h3><span class="no row"><button data-a="dadd">Add to deposit</button><button data-a="dded">Deduct from deposit</button></span></div>
- <div class="scroll"><table><thead><tr><th>Date</th><th>Reason</th><th class="n">Added</th><th class="n">Deducted</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody><tr><td>${esc(t.move)}</td><td>Opening deposit</td><td class="n">${money(t.dep)}</td><td></td><td class="n">${money(t.dep)}</td><td class="no">Change in Edit tenant</td></tr>${depRows(cur).map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.note)}</td><td class="n cr">${e.side==='add'?money(e.amt):''}</td><td class="n dr">${e.side==='ded'?money(e.amt):''}</td><td class="n">${money(e.run)}</td><td class="no"><button data-g="${esc(e.id)}">Edit</button> <button data-y="${esc(e.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>
+ <div class="scroll"><table><thead><tr><th>Date</th><th>Reason</th><th class="n">Added</th><th class="n">Deducted</th><th class="n">Balance</th><th class="no">Actions</th></tr></thead><tbody><tr><td>${esc(fmt(t.move))}</td><td>Opening deposit</td><td class="n">${money(t.dep)}</td><td></td><td class="n">${money(t.dep)}</td><td class="no">Change in Edit tenant</td></tr>${depRows(cur).map(e=>`<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.note)}</td><td class="n cr">${e.side==='add'?money(e.amt):''}</td><td class="n dr">${e.side==='ded'?money(e.amt):''}</td><td class="n">${money(e.run)}</td><td class="no"><button data-g="${esc(e.id)}">Edit</button> <button data-y="${esc(e.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>
  <div class="row" style="margin-top:20px"><h3 class="sp">Additional details</h3><button class="no" data-a="info">Add detail</button></div>
  <div class="scroll"><table><thead><tr><th>Detail name</th><th>Details</th><th class="no">Actions</th></tr></thead><tbody>${all('x').filter(x=>x.tid===cur).map(x=>`<tr><td>${esc(x.label)}</td><td style="white-space:normal">${esc(x.val)}</td><td class="no"><button data-i="${esc(x.id)}">Edit</button> <button data-z="${esc(x.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="3">No additional details yet.</td></tr>'}</tbody></table></div>`;
 }
@@ -167,7 +168,7 @@ function statement(t,own){
  const text=(v,x,yy,size=22,bold,right)=>{g.font=(bold?'bold ':'')+size+'px sans-serif';g.textAlign=right?'right':'left';g.fillText(v,x,yy)};
  const rule=()=>g.fillRect(60,y,1120,2);
  const page=()=>{c=document.createElement('canvas');c.width=1240;c.height=1754;pages.push(c);g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.fillStyle='#000';
-  text(own.name,60,90,36,true);text('Mobile: '+own.mobile,60,128);text('Rent ledger',1180,90,32,true,true);text('Date: '+today(),1180,128,22,false,true);y=150;rule();
+  text(own.name,60,90,36,true);text('Mobile: '+own.mobile,60,128);text('Rent ledger',1180,90,32,true,true);text('Date: '+fmt(today()),1180,128,22,false,true);y=150;rule();
   text('Shop '+t.shop+' · '+t.name,60,190,26,true);text('Tenant mobile: '+t.mobile+'    Monthly rent: '+money(t.rent),60,226);y=250};
  const wrap=(v,w)=>{g.font='22px sans-serif';const out=[''];for(const ch of String(v||'')){if(g.measureText(out.at(-1)+ch).width>w)out.push('');out[out.length-1]+=ch}return out};
  const row=(cells,bold)=>{const lines=cells.map((v,i)=>i<3?wrap(v,X[i+1]-X[i]-12):[v]),h=Math.max(...lines.map(l=>l.length))*28+10;
@@ -175,13 +176,13 @@ function statement(t,own){
   lines.forEach((l,i)=>l.forEach((v,j)=>text(v,i<3?X[i]:X[i+1],y+28+j*28,i<3?22:20,bold,i>2)));y+=h;rule()};
  let head=['Date','Particulars','Mode / ref','Debit (Dr)','Credit (Cr)','Balance'];page();row(head,true);
  const rows=ledger(t.id),sum=s=>rows.filter(e=>e.side===s).reduce((a,e)=>a+e.amt,0),end=rows.at(-1)?.run||0;
- for(const e of rows)row([e.date,toBy(e),e.ref,e.side==='dr'?money(e.amt):'',e.side==='cr'?money(e.amt):'',bal(e.run)]);
+ for(const e of rows)row([fmt(e.date),toBy(e),e.ref,e.side==='dr'?money(e.amt):'',e.side==='cr'?money(e.amt):'',bal(e.run)]);
  if(end)row(['',(end>0?'By':'To')+' Balance c/d','',end<0?money(-end):'',end>0?money(end):'','']);
  const side=money(Math.max(sum('dr'),sum('cr')));row(['','Total','',side,side,''],true);
  y+=40;text(dues(t.id).main,215,y,30,true);y+=32;text(dues(t.id).more,215,y,20);y+=34;text(end>0?'Closing balance: '+bal(end)+' (receivable from tenant)':end<0?'Closing balance: '+bal(end)+' (advance from tenant)':'Account settled',215,y,22,true);
  y+=30;head=['Date','Security deposit','','Added','Deducted','Balance'];row(head,true);
- row([t.move,'Opening deposit','',money(t.dep),'',money(t.dep)]);
- for(const e of depRows(t.id))row([e.date,e.note,'',e.side==='add'?money(e.amt):'',e.side==='ded'?money(e.amt):'',money(e.run)]);
+ row([fmt(t.move),'Opening deposit','',money(t.dep),'',money(t.dep)]);
+ for(const e of depRows(t.id))row([fmt(e.date),e.note,'',e.side==='add'?money(e.amt):'',e.side==='ded'?money(e.amt):'',money(e.run)]);
  pages.forEach((p,i)=>{g=p.getContext('2d');text('Page '+(i+1)+' of '+pages.length,1180,1720,18,false,true);text('Dr = amount due, Cr = advance',60,1720,18)});
  return pages;
 }
